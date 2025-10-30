@@ -1,0 +1,292 @@
+// Final DBML for Attendance & Leave Management System
+// Includes status, shifts, public holidays, balance, notifications, audit logs, half-day, soft delete
+// Added query_cache + audit_categories
+// https://dbml.dbdiagram.io/docs
+
+/////////////////////////////////////////////////
+// Core Tables
+/////////////////////////////////////////////////
+
+Table roles {
+  id int [pk, increment]
+  name varchar
+  description varchar
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table departments {
+  id int [pk, increment]
+  name varchar
+  code varchar [unique]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table users {
+  id bigint [pk, increment]
+  uuid char(36)
+  name varchar
+  email varchar [unique]
+  password_hash varchar
+  phone varchar
+  role_id int
+  department_id int
+  supervisor_id bigint
+  is_active boolean
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+
+  Indexes {
+    (role_id)
+    (department_id)
+    (supervisor_id)
+  }
+}
+
+/////////////////////////////////////////////////
+// Shifts & Attendance
+/////////////////////////////////////////////////
+
+Table work_shifts {
+  id int [pk, increment]
+  name varchar
+  department_id int
+  description varchar [null]
+  timezone varchar
+  grace_minutes int
+  daily_work_minutes int
+  start_time time
+  end_time time
+  is_active boolean
+  created_at datetime
+  updated_at datetime
+  deleted_at timestamp [null]
+}
+
+Table user_work_shifts {
+  id bigint [pk, increment]
+  user_id bigint
+  work_shift_id int
+  start_date date
+  end_date date [null]
+  is_active boolean
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table attendance_records {
+  id bigint [pk, increment]
+  user_id bigint
+  work_shift_id int
+  status enum('present','late','early_leave','absent','leave','overtime','holiday')
+  check_in datetime
+  check_in_ip varchar
+  check_in_lat decimal(10,6)
+  check_in_lng decimal(10,6)
+  check_in_location varchar
+  check_out datetime
+  check_out_ip varchar
+  check_out_lat decimal(10,6)
+  check_out_lng decimal(10,6)
+  check_out_location varchar
+  is_late boolean
+  is_early_leave boolean
+  is_half_day boolean
+  work_minutes int
+  overtime_minutes int
+  note text
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+
+  Indexes {
+    (user_id)
+    (work_shift_id)
+    (created_at)
+  }
+}
+
+Table public_holidays {
+  id int [pk, increment]
+  holiday_date date
+  name varchar
+  is_national boolean
+  region varchar [null]
+  created_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table department_holidays {
+  id int [pk, increment]
+  public_holiday_id int
+  department_id int
+  created_at timestamp
+  deleted_at timestamp [null]
+}
+
+/////////////////////////////////////////////////
+// Leave Management
+/////////////////////////////////////////////////
+
+Table leave_types {
+  id int [pk, increment]
+  code varchar [unique]
+  display_name varchar
+  deducts_quota boolean
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table leave_quotas {
+  id bigint [pk, increment]
+  user_id bigint
+  leave_type_id int
+  year int
+  entitlement decimal
+  used decimal
+  balance decimal
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+
+  Indexes {
+    (user_id, leave_type_id, year) [unique]
+  }
+}
+
+Table leave_applications {
+  id bigint [pk, increment]
+  user_id bigint
+  leave_type_id int
+  start_date date
+  end_date date
+  half_day_start boolean
+  half_day_end boolean
+  days_requested decimal
+  days_approved decimal
+  reason text
+  status enum('pending','approved','rejected','cancelled')
+  applied_at timestamp
+  reviewed_by bigint
+  reviewed_at timestamp
+  review_note text
+  cancelled_by bigint [null]
+  replacement_user_id bigint [null]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table leave_attachments {
+  id bigint [pk, increment]
+  leave_application_id bigint
+  file_url varchar
+  uploaded_at timestamp
+  deleted_at timestamp [null]
+}
+
+/////////////////////////////////////////////////
+// Notifications & Logs
+/////////////////////////////////////////////////
+
+Table notifications {
+  id bigint [pk, increment]
+  user_id bigint
+  type varchar
+  title varchar
+  message varchar
+  payload json
+  related_type varchar
+  related_id bigint
+  channel enum('system','email','sms','push')
+  is_read boolean
+  created_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table audit_categories {
+  id int [pk, increment]
+  code varchar [unique]        // e.g. AUTH, HR, ATTENDANCE, LEAVE
+  name varchar
+  description varchar [null]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+}
+
+Table audit_logs {
+  id bigint [pk, increment]
+  actor_user_id bigint
+  category_id int
+  event_type varchar
+  action varchar
+  target_table varchar
+  target_id bigint
+  old_values json
+  new_values json
+  ip_address varchar [null]
+  user_agent varchar [null]
+  created_at timestamp
+  deleted_at timestamp [null]
+}
+
+/////////////////////////////////////////////////
+// Query Management
+/////////////////////////////////////////////////
+
+Table query_cache {
+  id bigint [pk, increment]
+  name varchar
+  description text [null]
+  query_text text
+  parameters json [null]
+  result_cache json [null]
+  last_executed_at timestamp
+  execution_time_ms int [null]
+  created_at timestamp
+  updated_at timestamp
+  deleted_at timestamp [null]
+
+  Indexes {
+    (name) [unique]
+  }
+}
+
+/////////////////////////////////////////////////
+// Relationships
+/////////////////////////////////////////////////
+
+Ref: users.role_id > roles.id
+Ref: users.department_id > departments.id
+Ref: users.supervisor_id > users.id
+
+Ref: work_shifts.department_id > departments.id
+Ref: user_work_shifts.user_id > users.id
+Ref: user_work_shifts.work_shift_id > work_shifts.id
+
+Ref: attendance_records.user_id > users.id
+Ref: attendance_records.work_shift_id > work_shifts.id
+
+Ref: leave_quotas.user_id > users.id
+Ref: leave_quotas.leave_type_id > leave_types.id
+
+Ref: leave_applications.user_id > users.id
+Ref: leave_applications.leave_type_id > leave_types.id
+Ref: leave_applications.reviewed_by > users.id
+Ref: leave_applications.cancelled_by > users.id
+Ref: leave_applications.replacement_user_id > users.id
+Ref: leave_attachments.leave_application_id > leave_applications.id
+
+Ref: notifications.user_id > users.id
+
+Ref: audit_logs.actor_user_id > users.id
+Ref: audit_logs.category_id > audit_categories.id
+
+Ref: department_holidays.public_holiday_id > public_holidays.id
+Ref: department_holidays.department_id > departments.id
